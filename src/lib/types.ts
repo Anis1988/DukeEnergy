@@ -3,6 +3,8 @@ export interface Meter {
   serviceType: string; // ELECTRIC, GAS…
   account: string; // last 4 digits only
   address: string;
+  /** "OH", "KY"… (from Duke's address or its ZIP code), for 📊 the state average price. */
+  state?: string;
 }
 
 export interface Point {

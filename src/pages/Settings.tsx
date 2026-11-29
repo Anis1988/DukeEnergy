@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Chips } from '../components/ui';
-import { disconnect, getCode, getSent, saveSettings, setCode, testAlert } from '../lib/api';
+import { Chips, useData } from '../components/ui';
+import { disconnect, getCode, getSent, getStateRate, saveSettings, setCode, testAlert } from '../lib/api';
+import { monthName } from '../lib/dates';
 import { DEFAULT_SERVER, getServer, isNative, setServer } from '../lib/native';
 import { getTheme, setTheme, type Theme } from '../lib/prefs';
 import { AI_MODELS, aiModel, type Thoroughness } from '../lib/aiModels';
@@ -57,10 +58,11 @@ export function Settings({ status, meters, serial, setSerial, onChange }: { stat
       <section className="card space-y-3">
         <h2 className="font-display text-lg font-semibold">💲 Your price</h2>
         <p className="text-sm text-muted">From your bill: the total for electricity divided by the kWh used is the easiest all-in price. Used for every “about $” in the app.</p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 items-end gap-3">
           <label className="text-sm"><span className="label">Per kWh ($)</span><input className="input mt-1" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
           <label className="text-sm"><span className="label">Basic charge / month ($)</span><input className="input mt-1" inputMode="decimal" value={form.fixed} onChange={(e) => setForm({ ...form, fixed: e.target.value })} /></label>
         </div>
+        <StateAverage state={meters.find((m) => m.serial === serial)?.state} price={Number(form.price)} />
         <label className="block text-sm"><span className="label">Monthly goal (kWh, optional)</span><input className="input mt-1" inputMode="numeric" placeholder="e.g. 900" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} /></label>
         <div className="flex items-center gap-3">
           <button className="btn-primary" onClick={() => void save()}>Save</button>
@@ -96,6 +98,24 @@ export function Settings({ status, meters, serial, setSerial, onChange }: { stat
         what counts.
       </p>
     </div>
+  );
+}
+
+const STATE_NAMES: Record<string, string> = { OH: 'Ohio', KY: 'Kentucky', IN: 'Indiana', NC: 'North Carolina', SC: 'South Carolina', FL: 'Florida' };
+
+/** 📊 What homes in your state pay on average (U.S. EIA), to check your price against. Hidden without EIA_API_KEY. */
+function StateAverage({ state, price }: { state?: string; price: number }) {
+  const q = useData(state ? `eia:${state}` : null, () => getStateRate(state!));
+  const avg = q.data?.avg;
+  if (!avg) return null;
+  const mine = price > 0 ? price * 100 : 0;
+  return (
+    <p className="rounded-xl bg-bg p-3 text-xs">
+      📊 Homes in {STATE_NAMES[avg.state] ?? avg.state} paid <b>{avg.cents.toFixed(1)}¢/kWh</b> on average in {monthName(`${avg.period}-01`, 'long')}
+      {avg.yearAgo ? ` (${avg.yearAgo.toFixed(1)}¢ a year before)` : ''}, all charges in.
+      {mine > 0 && <> Yours: <b>{mine.toFixed(1)}¢</b>{Math.abs(mine - avg.cents) / avg.cents > 0.25 ? ' — quite far from it: check it against a recent bill.' : '.'}</>}
+      <span className="text-muted"> Source: U.S. Energy Information Administration.</span>
+    </p>
   );
 }
 

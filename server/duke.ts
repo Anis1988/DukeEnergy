@@ -222,6 +222,14 @@ async function rawMeters(fresh = false): Promise<RawMeter[]> {
   }
 }
 
+/** Duke's states, from the first 3 digits of the ZIP code (when Duke's address has no state). */
+const ZIP_STATES: [number, number, string][] = [[270, 289, 'NC'], [290, 299, 'SC'], [320, 349, 'FL'], [400, 427, 'KY'], [430, 459, 'OH'], [460, 479, 'IN']];
+function stateOf(state: unknown, zip: unknown): string | undefined {
+  if (typeof state === 'string' && /^[A-Za-z]{2}$/.test(state.trim())) return state.trim().toUpperCase();
+  const z = Number(String(zip ?? '').slice(0, 3));
+  return ZIP_STATES.find(([lo, hi]) => z >= lo && z <= hi)?.[2];
+}
+
 export async function meters(fresh = false): Promise<Meter[]> {
   return (await rawMeters(fresh)).map((m) => {
     const a = m.account.serviceAddressParsed ?? {};
@@ -230,6 +238,7 @@ export async function meters(fresh = false): Promise<Meter[]> {
       serviceType: String(m.serviceType ?? 'ELECTRIC'),
       account: String(m.account.accountNumber ?? '').slice(-4),
       address: [a.addressLine1, a.city].filter(Boolean).join(', '),
+      state: stateOf(a.state, a.zipCode),
     };
   });
 }

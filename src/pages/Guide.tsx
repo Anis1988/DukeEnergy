@@ -56,6 +56,7 @@ export function Guide() {
       <section className="card space-y-2">
         <h3 className="font-semibold">💲 Costs</h3>
         <p>Set your price per kWh and basic charge in ⚙️ Settings (look at a recent bill). All costs are estimates.</p>
+        <p>📊 Under your price, Settings can show what homes in your state paid per kWh on average (from the U.S. government’s energy statistics, about two months behind), so you can tell if your number looks right.</p>
       </section>
       <section className="card space-y-2">
         <h3 className="font-semibold">🔑 Connecting</h3>
