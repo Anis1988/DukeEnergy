@@ -14,11 +14,15 @@ const longDay = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en
 
 export interface Sent { at: string; title: string; text: string }
 
+/**
+ * Sent as JSON (ntfy's publish-as-JSON): a title in an HTTP header can only hold Latin-1, so "🤖 AI verdict…" made
+ * fetch throw before anything was sent.
+ */
 export async function notify(topic: string, title: string, text: string, tags = 'zap'): Promise<void> {
-  const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+  const r = await fetch('https://ntfy.sh/', {
     method: 'POST',
-    headers: { Title: title, Tags: tags, ...(SITE ? { Click: SITE } : {}) },
-    body: text,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ topic, title, message: text, tags: tags.split(',').filter(Boolean), ...(SITE ? { click: SITE } : {}) }),
   });
   if (!r.ok) throw new Error(`ntfy answered ${r.status}.`);
   const list = ((await db()?.get<Sent[]>('de:sent')) ?? []).slice(0, 19);
@@ -29,6 +33,15 @@ export async function notify(topic: string, title: string, text: string, tags = 
 async function first(key: string): Promise<boolean> {
   const got = await db()?.set(`de:al:${key}`, '1', { nx: true, ex: 40 * 86400 });
   return got !== null;
+}
+/** Sends, or forgets that `key` was judged when ntfy fails, so the next run tries again. */
+async function send(key: string, ...args: Parameters<typeof notify>): Promise<void> {
+  try {
+    await notify(...args);
+  } catch (e) {
+    await db()?.del(`de:al:${key}`);
+    throw e;
+  }
 }
 
 export async function runAlerts(): Promise<{ checked: string[]; sent: string[] }> {
@@ -55,7 +68,7 @@ export async function runAlerts(): Promise<{ checked: string[]; sent: string[] }
     if (e instanceof DukeError && e.relogin) {
       const week = Math.floor(Date.now() / (7 * 86400_000));
       if (await first(`relogin:${week}`)) {
-        await notify(s.alerts.topic, 'Watt Watch lost the Duke connection', 'Open the app and tap Connect again to keep your usage coming.', 'warning');
+        await send(`relogin:${week}`, s.alerts.topic, 'Watt Watch lost the Duke connection', 'Open the app and tap Connect again to keep your usage coming.', 'warning');
         out.sent.push('relogin');
       }
       return out;
@@ -75,9 +88,10 @@ export async function runAlerts(): Promise<{ checked: string[]; sent: string[] }
     if (!(await first(`day:${d}`))) continue;
     out.checked.push(d);
     const usual = before.reduce((a, b) => a + b, 0) / before.length;
+    if (!(usual > 0)) continue;
     const pct = ((kwh - usual) / usual) * 100;
     if (pct >= s.alerts.pct) {
-      await notify(s.alerts.topic, `High use: ${kwh.toFixed(1)} kWh`, `${longDay(d)}: ${kwh.toFixed(1)} kWh, ${pct.toFixed(0)}% above your usual ${usual.toFixed(1)} kWh/day (about $${((kwh - usual) * s.price).toFixed(2)} extra)${car.get(d) ? `, not counting ${car.get(d)!.toFixed(1)} kWh of car charging` : ''}.`, 'chart_with_upwards_trend');
+      await send(`day:${d}`, s.alerts.topic, `High use: ${kwh.toFixed(1)} kWh`, `${longDay(d)}: ${kwh.toFixed(1)} kWh, ${pct.toFixed(0)}% above your usual ${usual.toFixed(1)} kWh/day (about $${((kwh - usual) * s.price).toFixed(2)} extra)${car.get(d) ? `, not counting ${car.get(d)!.toFixed(1)} kWh of car charging` : ''}.`, 'chart_with_upwards_trend');
       out.sent.push(d);
     }
   }
@@ -89,7 +103,7 @@ export async function runAlerts(): Promise<{ checked: string[]; sent: string[] }
     const daysIn = new Date(Date.UTC(Number(end.slice(0, 4)), Number(end.slice(5, 7)), 0)).getUTCDate();
     const projected = month.length ? (used / month.length) * daysIn : 0;
     if (projected > s.goal && (await first(`goal:${end.slice(0, 7)}`))) {
-      await notify(s.alerts.topic, 'Heading over your monthly goal', `So far ${used.toFixed(0)} kWh; at this pace about ${projected.toFixed(0)} kWh this month (goal ${s.goal}).`, 'warning');
+      await send(`goal:${end.slice(0, 7)}`, s.alerts.topic, 'Heading over your monthly goal', `So far ${used.toFixed(0)} kWh; at this pace about ${projected.toFixed(0)} kWh this month (goal ${s.goal}).`, 'warning');
       out.sent.push('goal');
     }
   }
