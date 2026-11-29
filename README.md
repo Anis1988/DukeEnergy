@@ -25,6 +25,12 @@ or the Android app from the `android` branch).
 `ANTHROPIC_API_KEY` (console.anthropic.com → API keys) in Vercel → Settings → Environment Variables, then redeploy.
 About $1–3 per check; `AI_CHECK_DAILY_LIMIT` (default 10) caps checks per day; answers are kept 7 days.
 
+## State average price (optional)
+
+⚙️ Settings → 💲 Your price can show what homes in your state paid per kWh on average (U.S. Energy Information
+Administration, monthly). Get a free key at https://www.eia.gov/opendata/register.php and add it as `EIA_API_KEY` in
+Vercel → Settings → Environment Variables, then redeploy. Without it the line is simply not shown.
+
 ## Alerts
 
 ⚙️ Settings → 🔔 Alerts: install the free **ntfy** app, subscribe to the topic shown, switch alerts on. Vercel runs the

@@ -222,6 +222,14 @@ async function rawMeters(fresh = false): Promise<RawMeter[]> {
   }
 }
 
+/** Duke's states, from the first 3 digits of the ZIP code (when Duke's address has no state). */
+const ZIP_STATES: [number, number, string][] = [[270, 289, 'NC'], [290, 299, 'SC'], [320, 349, 'FL'], [400, 427, 'KY'], [430, 459, 'OH'], [460, 479, 'IN']];
+function stateOf(state: unknown, zip: unknown): string | undefined {
+  if (typeof state === 'string' && /^[A-Za-z]{2}$/.test(state.trim())) return state.trim().toUpperCase();
+  const z = Number(String(zip ?? '').slice(0, 3));
+  return ZIP_STATES.find(([lo, hi]) => z >= lo && z <= hi)?.[2];
+}
+
 export async function meters(fresh = false): Promise<Meter[]> {
   return (await rawMeters(fresh)).map((m) => {
     const a = m.account.serviceAddressParsed ?? {};
@@ -230,6 +238,7 @@ export async function meters(fresh = false): Promise<Meter[]> {
       serviceType: String(m.serviceType ?? 'ELECTRIC'),
       account: String(m.account.accountNumber ?? '').slice(-4),
       address: [a.addressLine1, a.city].filter(Boolean).join(', '),
+      state: stateOf(a.state, a.zipCode),
     };
   });
 }
@@ -246,26 +255,32 @@ const daysBetween = (a: string, b: string) => Math.round((day(b).getTime() - day
 
 function easternNow() {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'longOffset' })
+    new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
       .formatToParts(new Date())
       .map((x) => [x.type, x.value]),
   );
-  const offset = String(p.timeZoneName).replace('GMT', '') || '+00:00';
-  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}.${pad(new Date().getMilliseconds(), 3)}`, offset };
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}.${pad(new Date().getMilliseconds(), 3)}` };
 }
 export const today = () => easternNow().date;
 
+/** The Eastern UTC offset on a given date ("-04:00" in summer, "-05:00" in winter), not today's. */
+function offsetOn(date: string): string {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'longOffset' }).formatToParts(new Date(`${date}T12:00:00Z`)).find((x) => x.type === 'timeZoneName')?.value;
+  return String(name ?? '').replace('GMT', '') || '+00:00';
+}
+
 /**
  * Duke's "date" field: hourly = the start day at the current time; daily = the start month at today's day, minus
- * one day (copied from aiodukeenergy, which copied the phone app).
+ * one day (copied from aiodukeenergy, which copied the phone app). The UTC offset is that day's (as in aiodukeenergy):
+ * with today's, a summer day asked in winter late in the evening is another day in UTC.
  */
-function dateParam(interval: 'HOURLY' | 'DAILY', start: string): string {
+export function dateParam(interval: 'HOURLY' | 'DAILY', start: string): string {
   const now = easternNow();
-  if (interval === 'HOURLY') return `${start}T${now.time}${now.offset}`;
+  if (interval === 'HOURLY') return `${start}T${now.time}${offsetOn(start)}`;
   const [y, m] = start.split('-').map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const d = addDays(`${y}-${pad(m)}-${pad(Math.min(Number(now.date.slice(8)), last))}`, -1);
-  return `${d}T${now.time}${now.offset}`;
+  return `${d}T${now.time}${offsetOn(d)}`;
 }
 
 const hourLabel = (h: number) => `${pad(h % 12 === 0 ? 12 : h % 12)} ${h < 12 ? 'AM' : 'PM'}`;
@@ -273,7 +288,8 @@ const dayLabel = (s: string) => { const [y, m, d] = s.split('-'); return `${Numb
 
 /**
  * Duke answers a plain list ("01 PM" or "10/24/2026" + usage), with gaps for missing readings and a repeated hour
- * when the clocks go back. Same walk as aiodukeenergy: each expected hour/day is matched to the next entry.
+ * when the clocks go back. Same walk as aiodukeenergy: each expected hour/day is matched to the next entry. The
+ * repeated hour (1 AM on the day the clocks go back) is added to the first one, so that day's total stays whole.
  */
 export function parse(arr: { date: string; usage: string | number; temperatureAvg?: number | string | null }[], interval: 'HOURLY' | 'DAILY', start: string, end: string): Usage {
   const days = daysBetween(start, end) + 1;
@@ -290,7 +306,13 @@ export function parse(arr: { date: string; usage: string | number; temperatureAv
     const hour = k % 24;
     const n = i - offset;
     if (n >= arr.length) { missing++; continue; }
-    if (n > 0 && arr[n].date === arr[n - 1].date) { dup++; continue; }
+    if (n > 0 && arr[n].date === arr[n - 1].date) {
+      dup++;
+      const prev = points[points.length - 1];
+      const extra = Number(arr[n].usage);
+      if (interval === 'HOURLY' && prev?.t === `${d}T${pad((k + 23) % 24)}` && extra > 0) prev.kwh = Math.round((prev.kwh + extra) * 1000) / 1000;
+      continue;
+    }
     if (arr[n].date !== (interval === 'HOURLY' ? hourLabel(hour) : dayLabel(d))) { missing++; offset++; continue; }
     const kwh = Number(arr[n].usage);
     if (!(kwh > 0)) { missing++; continue; }

@@ -3,6 +3,7 @@ import { guard, json } from '../server/guard.js';
 import { getOffers } from '../server/offers.js';
 import { checkId, cleanSituation, getCheck, listChecks, offerId, runCheck, startCheck, takeDailySlot } from '../server/aicheck.js';
 import { getSettings } from '../server/store.js';
+import { stateRate } from '../server/eia.js';
 import type { AiCheck } from '../src/lib/types.js';
 
 /** A check that never finished (the server stopped it at its 5-minute limit) shows as failed. */
@@ -12,6 +13,7 @@ const stale = (c: AiCheck): AiCheck =>
 /**
  * GET [?fresh=1]: Duke's Price to Compare + every supplier offer for Duke Energy Ohio homes (Energy Choice Ohio).
  * GET ?check=<id>: one AI deep check (running / done / error). GET ?checks=1: every saved AI verdict.
+ * GET ?avg=OH: 📊 what homes in that state pay per kWh on average (EIA; null without EIA_API_KEY).
  * POST {id, situation, fresh?}: only when the user taps “Ask AI”: the saved answer for this offer and situation,
  * or a new AI deep check (runs in the background, ~1–5 minutes).
  */
@@ -20,6 +22,8 @@ export async function GET(req: Request): Promise<Response> {
   if (blocked) return blocked;
   const q = new URL(req.url).searchParams;
   try {
+    const avg = q.get('avg');
+    if (avg) return json({ avg: await stateRate(avg.toUpperCase()) });
     // Saved AI verdicts (reading them never runs the AI).
     if (q.get('checks')) return json({ checks: (await listChecks()).map(stale) });
     const check = q.get('check');
