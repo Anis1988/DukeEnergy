@@ -18,3 +18,4 @@
 - 📊 State average price (`server/eia.ts`, `GET /api/offers?avg=OH`, `StateAverage` in Settings): EIA v2 retail-sales, residential, monthly price (¢/kWh), cached 7 days in `de:eia:<state>`; optional `EIA_API_KEY` (missing = null, hidden). State = Duke's address or the ZIP's first 3 digits (`stateOf` in `server/duke.ts`, `Meter.state`).
 - Do not add automated tests unless asked.
 - `android` branch only: `src/components/AppUpdate.tsx` (update banner from the GitHub release, mounted in `src/main.tsx`), `UpdatePlugin.java`, `DukeLoginPlugin.java` + `LoginActivity.java`, the sideload keystore (fixed key so new APKs install over old ones).
+- 🗝️ Keys on the server (Settings, before Look; `server/keys.ts` → `status.keyList` from GET /api/connect): every key with ✓ Set up / ○ Missing, what it's for, env names, Get key link. Only booleans leave the server. Add new keys there.

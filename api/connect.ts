@@ -3,6 +3,7 @@ import { connect, disconnect, DukeError, loadLogin } from '../server/duke.js';
 import { getSettings, saveSettings, storeReady } from '../server/store.js';
 import { codeFrom } from '../src/lib/dukeConfig.js';
 import type { Status } from '../src/lib/types.js';
+import { keyStatus } from '../server/keys.js';
 
 /**
  * GET: connected or not + your settings. POST {code|url, verifier}: finish connecting to Duke.
@@ -12,7 +13,7 @@ export async function GET(req: Request): Promise<Response> {
   const blocked = guard(req, 'connect', 60);
   if (blocked) return blocked;
   const login = await loadLogin().catch(() => null);
-  const body: Status = { connected: !!login, email: login?.email, since: login?.since, storage: storeReady(), cronSecret: !!process.env.CRON_SECRET, settings: await getSettings() };
+  const body: Status = { connected: !!login, email: login?.email, since: login?.since, storage: storeReady(), cronSecret: !!process.env.CRON_SECRET, keyList: keyStatus(), settings: await getSettings() };
   return json(body);
 }
 
