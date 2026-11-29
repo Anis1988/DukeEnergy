@@ -5,7 +5,7 @@ import { monthName } from '../lib/dates';
 import { DEFAULT_SERVER, getServer, isNative, setServer } from '../lib/native';
 import { getTheme, setTheme, type Theme } from '../lib/prefs';
 import { AI_MODELS, aiModel, type Thoroughness } from '../lib/aiModels';
-import type { Alerts, Ev, Meter, Settings as S, Status } from '../lib/types';
+import type { Alerts, Ev, KeyState, Meter, Settings as S, Status } from '../lib/types';
 
 export function Settings({ status, meters, serial, setSerial, onChange }: { status: Status; meters: Meter[]; serial: string; setSerial: (s: string) => void; onChange: () => void }) {
   const [form, setForm] = useState({ price: String(status.settings.price), fixed: String(status.settings.fixed), goal: String(status.settings.goal || '') });
@@ -75,6 +75,14 @@ export function Settings({ status, meters, serial, setSerial, onChange }: { stat
       <CarsSection status={status} onChange={onChange} />
 
       <AlertsSection status={status} onChange={onChange} />
+
+      {status.keyList && status.keyList.length > 0 && (
+        <section className="card space-y-2">
+          <h2 className="font-display text-lg font-semibold">🗝️ Keys on the server</h2>
+          <p className="text-sm text-muted">{status.keyList.filter((k) => k.set).length} of {status.keyList.length} set up. Add a missing one in Vercel → your project → Settings → Environment Variables, then redeploy. The key itself is never shown here.</p>
+          <KeyRows keys={status.keyList} />
+        </section>
+      )}
 
       <section className="card space-y-3">
         <h2 className="font-display text-lg font-semibold">🌗 Look</h2>
@@ -239,6 +247,25 @@ function CarsSection({ status, onChange }: { status: Status; onChange: () => voi
  * CRON_SECRET lives in Vercel (only Vercel's scheduler can send it), so the app can't store it: it makes a strong
  * one to copy and says whether Vercel has one.
  */
+/** The rows of Settings → Keys on the server (also the Guide's example). */
+export function KeyRows({ keys }: { keys: KeyState[] }) {
+  return (
+    <ul className="divide-y divide-line" aria-label="Keys on the server">
+      {keys.map((k) => (
+        <li key={k.name} className="flex items-start gap-3 py-2">
+          <span className={`mt-0.5 w-[4.5rem] shrink-0 text-xs font-semibold ${k.set ? 'text-good' : 'text-warn'}`}>{k.set ? '✓ Set up' : '○ Missing'}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{k.name}</p>
+            <p className="text-xs text-muted">{k.for}</p>
+            <p className="break-all font-mono text-[11px] text-muted">{k.env.join(' + ')}</p>
+          </div>
+          {!k.set && <a className="btn shrink-0 px-3 py-1.5 text-xs" href={k.url} target="_blank" rel="noreferrer">Get key</a>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function CronSecret({ on }: { on: boolean }) {
   const [secret, setSecret] = useState('');
   const make = () => setSecret(Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join(''));

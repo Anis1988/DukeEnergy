@@ -1,5 +1,6 @@
 import { BarChart } from '../components/Chart';
 import { Stat } from '../components/ui';
+import { KeyRows } from './Settings';
 
 /** 📖 How to use it, in plain words, with a made-up example. */
 export function Guide() {
@@ -57,6 +58,14 @@ export function Guide() {
         <h3 className="font-semibold">💲 Costs</h3>
         <p>Set your price per kWh and basic charge in ⚙️ Settings (look at a recent bill). All costs are estimates.</p>
         <p>📊 Under your price, Settings can show what homes in your state paid per kWh on average (from the U.S. government’s energy statistics, about two months behind), so you can tell if your number looks right.</p>
+      </section>
+      <section className="card space-y-2">
+        <h3 className="font-semibold">🗝️ Keys on the server</h3>
+        <p>Near the bottom of ⚙️ Settings, a list shows every key the app can use, each marked <b>✓ Set up</b> or <b>○ Missing</b>, what it’s for, and a <b>Get key</b> link. Add a missing one in Vercel (your project → Settings → Environment Variables), then redeploy. The key itself is never shown.</p>
+        <KeyRows keys={[
+          { name: 'Anthropic (Claude)', env: ['ANTHROPIC_API_KEY'], for: '🤖 Ask AI about a supplier offer (example)', url: '#', set: true },
+          { name: 'U.S. EIA', env: ['EIA_API_KEY'], for: '📊 Average price in your state (example)', url: '#', set: false },
+        ]} />
       </section>
       <section className="card space-y-2">
         <h3 className="font-semibold">🔑 Connecting</h3>

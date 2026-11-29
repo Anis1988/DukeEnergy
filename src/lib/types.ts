@@ -194,6 +194,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ai: { model: 'claude-fable-5-1', thoroughness: 'normal' },
 };
 
+/** 🗝️ One key the server can use: only whether it is set, never its value (`server/keys.ts`). */
+export interface KeyState { name: string; env: string[]; for: string; url: string; set: boolean }
+
 export interface Status {
   connected: boolean;
   email?: string;
@@ -201,5 +204,7 @@ export interface Status {
   storage: boolean;
   /** CRON_SECRET is set on Vercel (only Vercel's scheduler can start the morning check). */
   cronSecret: boolean;
+  /** 🗝️ Settings → Keys on the server. */
+  keyList?: KeyState[];
   settings: Settings;
 }
